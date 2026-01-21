@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "602565919513",
+    "project_id": "assignment-tracker-db",
+    "storage_bucket": "assignment-tracker-db.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:602565919513:android:b4a9768d866a1c1a89bb88",
+        "android_client_info": {
+          "package_name": "com.example.assignment_tracker"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCl_-wD2cbBu-K6D445SxUKGaIm6A15LFo"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
