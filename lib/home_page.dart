@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'stats_page.dart';
 import 'calendar_page.dart';
+import 'focus_page.dart';
 import 'main.dart';
 
 class HomePage extends StatefulWidget {
@@ -22,7 +23,6 @@ class _HomePageState extends State<HomePage> {
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = "";
 
-  // <--- NEW: SORTING VARIABLE
   String _currentSort = 'Date (Newest)';
 
   String _selectedPriority = 'Medium';
@@ -44,7 +44,62 @@ class _HomePageState extends State<HomePage> {
     return Theme.of(context).brightness == Brightness.dark;
   }
 
-  // <--- NEW: Helper to convert Priority to a number for sorting
+  // Helper to extract a "Name" from email (e.g. "sunchung@test.com" -> "Sunchung")
+  String _getUsernameFromEmail() {
+    String email = widget.user.email ?? "Student";
+    if (email.contains('@')) {
+      String name = email.split('@')[0];
+      // Capitalize first letter
+      return name[0].toUpperCase() + name.substring(1);
+    }
+    return email;
+  }
+
+  // <--- NEW: ABOUT DIALOG FUNCTION
+  void _showAboutApp(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          backgroundColor: isDarkMode(context) ? Color(0xFF1E1E1E) : Colors.white,
+          title: Row(
+            children: [
+              Icon(Icons.school, color: Colors.deepPurple),
+              SizedBox(width: 10),
+              Text("Student Space", style: TextStyle(fontWeight: FontWeight.bold)),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text("Version 1.0.0"),
+              SizedBox(height: 15),
+              Text(
+                "This application was designed and developed by Sunchung Hay.",
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              SizedBox(height: 10),
+              Text(
+                "Its goal is to help students organize their academic life, track assignments, and focus on what matters.",
+                style: TextStyle(color: Colors.grey),
+              ),
+              SizedBox(height: 20),
+              Text("© 2026 Student Space Project", style: TextStyle(fontSize: 12, color: Colors.grey)),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text("Close", style: TextStyle(color: Colors.deepPurple)),
+            )
+          ],
+        );
+      },
+    );
+  }
+
   int _getPriorityValue(String priority) {
     if (priority == 'High') return 3;
     if (priority == 'Medium') return 2;
@@ -148,6 +203,7 @@ class _HomePageState extends State<HomePage> {
                   SizedBox(height: 8),
                   Wrap(
                     spacing: 10,
+                    runSpacing: 10, // <--- FIXED: Added vertical spacing
                     children: _myColors.map((color) {
                       return GestureDetector(
                         onTap: () {
@@ -300,7 +356,6 @@ class _HomePageState extends State<HomePage> {
             },
           ),
 
-          // <--- NEW: SORT BUTTON
           PopupMenuButton<String>(
             icon: Icon(Icons.sort),
             onSelected: (value) {
@@ -337,13 +392,19 @@ class _HomePageState extends State<HomePage> {
         child: ListView(
           padding: EdgeInsets.zero,
           children: [
+            // <--- UPDATED HEADER: DYNAMIC USER INFO
             UserAccountsDrawerHeader(
               decoration: BoxDecoration(color: Colors.deepPurple),
-              accountName: Text("Sunchung Hay", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: Colors.white)),
-              accountEmail: Text("ID: 12345", style: TextStyle(color: Colors.white70)),
+              // Shows "Sunchung" if email is "sunchung@gmail.com"
+              accountName: Text(_getUsernameFromEmail(), style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: Colors.white)),
+              // Shows the actual email address
+              accountEmail: Text(widget.user.email ?? "No Email", style: TextStyle(color: Colors.white70)),
               currentAccountPicture: CircleAvatar(
                 backgroundColor: Colors.white,
-                child: Text("SH", style: TextStyle(fontSize: 24, color: Colors.deepPurple, fontWeight: FontWeight.bold)),
+                child: Text(
+                    _getUsernameFromEmail().isNotEmpty ? _getUsernameFromEmail()[0] : "S", // First Letter of name
+                    style: TextStyle(fontSize: 24, color: Colors.deepPurple, fontWeight: FontWeight.bold)
+                ),
               ),
             ),
 
@@ -362,6 +423,16 @@ class _HomePageState extends State<HomePage> {
               onTap: () {
                 Navigator.pop(context);
                 Navigator.push(context, MaterialPageRoute(builder: (context) => CalendarPage(user: widget.user)));
+              },
+            ),
+
+            // <--- NEW: ABOUT APP BUTTON
+            ListTile(
+              leading: Icon(Icons.info_outline, color: Colors.deepPurple),
+              title: Text("About App"),
+              onTap: () {
+                Navigator.pop(context); // Close drawer
+                _showAboutApp(context); // Show dialog
               },
             ),
 
@@ -393,8 +464,6 @@ class _HomePageState extends State<HomePage> {
         stream: FirebaseFirestore.instance
             .collection('assignments')
             .where('userId', isEqualTo: widget.user.uid)
-        // Note: We only order by timestamp here as a baseline
-        // The real complex sorting happens in the CLIENT code below
             .orderBy('timestamp', descending: true)
             .snapshots(),
         builder: (context, AsyncSnapshot<QuerySnapshot> snapshot) {
@@ -414,7 +483,6 @@ class _HomePageState extends State<HomePage> {
             );
           }
 
-          // 1. FILTER (Search)
           var docs = snapshot.data!.docs.where((doc) {
             var data = doc.data() as Map<String, dynamic>;
             String title = data['title'].toString().toLowerCase();
@@ -422,7 +490,6 @@ class _HomePageState extends State<HomePage> {
             return title.contains(_searchQuery) || subject.contains(_searchQuery);
           }).toList();
 
-          // <--- NEW: 2. SORTING LOGIC
           docs.sort((a, b) {
             var dataA = a.data() as Map<String, dynamic>;
             var dataB = b.data() as Map<String, dynamic>;
@@ -431,10 +498,9 @@ class _HomePageState extends State<HomePage> {
               return dataA['title'].toString().toLowerCase().compareTo(dataB['title'].toString().toLowerCase());
             }
             else if (_currentSort == 'Priority (High to Low)') {
-              // Get priority values (High=3, Med=2, Low=1)
               int pA = _getPriorityValue(dataA['priority'] ?? 'Medium');
               int pB = _getPriorityValue(dataB['priority'] ?? 'Medium');
-              return pB.compareTo(pA); // Descending (3 before 1)
+              return pB.compareTo(pA);
             }
             else if (_currentSort == 'Date (Oldest)') {
               Timestamp tA = dataA['timestamp'] ?? Timestamp.now();
@@ -442,13 +508,11 @@ class _HomePageState extends State<HomePage> {
               return tA.compareTo(tB);
             }
             else {
-              // Default: Date (Newest)
               Timestamp tA = dataA['timestamp'] ?? Timestamp.now();
               Timestamp tB = dataB['timestamp'] ?? Timestamp.now();
               return tB.compareTo(tA);
             }
           });
-          // <--- END SORTING
 
           if (docs.isEmpty) {
             return Center(child: Text("No tasks found matching '$_searchQuery'"));
@@ -587,9 +651,25 @@ class _HomePageState extends State<HomePage> {
                           ),
                         ],
                       ),
-                      trailing: IconButton(
-                        icon: Icon(Icons.delete_outline, color: Colors.grey),
-                        onPressed: () => doc.reference.delete(),
+
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            icon: Icon(Icons.timer, color: Colors.blueAccent),
+                            tooltip: "Start Focus Session",
+                            onPressed: () {
+                              Navigator.push(
+                                  context,
+                                  MaterialPageRoute(builder: (context) => FocusPage(taskTitle: data['title']))
+                              );
+                            },
+                          ),
+                          IconButton(
+                            icon: Icon(Icons.delete_outline, color: Colors.red), // <--- KEPT VIVID RED TRASH
+                            onPressed: () => doc.reference.delete(),
+                          ),
+                        ],
                       ),
                     ),
                   ),
